@@ -26,17 +26,36 @@ import { thTryRepos } from '../helpers/constants';
 // Pattern to match crash dump files: UUID.{dmp,extra,json}
 const CRASH_DUMP_PATTERN = /^([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\.(dmp|extra|json)$/i;
 
-const ArtifactLink = ({ artifact, children = null }) => (
-  <a
-    data-testid="task-artifact"
-    title={artifact.value}
-    href={artifact.url}
-    target="_blank"
-    rel="noopener noreferrer"
-  >
-    {children || artifact.value}
-  </a>
-);
+// Browsers download .jsonl files instead of displaying them. Fetch the content
+// and open it as a text/plain blob so it renders inline in a new tab.
+const openAsPlainText = async (url, event) => {
+  event.preventDefault();
+  try {
+    const resp = await fetch(url);
+    const text = await resp.text();
+    const blob = new Blob([text], { type: 'text/plain' });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  } catch {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+};
+
+const ArtifactLink = ({ artifact, children = null }) => {
+  const isJsonl = artifact.value?.endsWith('.jsonl');
+  return (
+    <a
+      data-testid="task-artifact"
+      title={artifact.value}
+      href={artifact.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={isJsonl ? (e) => openAsPlainText(artifact.url, e) : undefined}
+    >
+      {children || artifact.value}
+    </a>
+  );
+};
 
 ArtifactLink.propTypes = {
   artifact: PropTypes.shape({
