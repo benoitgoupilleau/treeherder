@@ -56,8 +56,14 @@
         max-width: 70ch;
       }
 
-      p.intro a {
+      p.intro a,
+      .nav a {
         color: var(--color-accent);
+      }
+
+      .nav {
+        margin: 0 0 var(--space-6);
+        font-size: 0.9rem;
       }
 
       form {
@@ -232,6 +238,7 @@
   <body>
     <main>
       <h1>Compare Failure Summary</h1>
+      <p class="nav"><a href="./testsummary-inventory/">TestSummary Inventory →</a></p>
       <p class="intro">
         Runs the same comparison as
         <code>misc/compare_failure_summary.py</code> entirely in your browser:
