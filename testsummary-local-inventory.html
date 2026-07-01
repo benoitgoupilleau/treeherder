@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TestSummary Inventory (local file) — Treeherder</title>
+    <style>
+      :root {
+        --color-bg: #0f1115;
+        --color-surface: #171a21;
+        --color-border: #2a2e38;
+        --color-text: #e4e6eb;
+        --color-text-dim: #9aa0ad;
+        --color-accent: #5b8cff;
+        --color-match: #3fb950;
+        --color-mismatch: #f85149;
+        --color-skip: #d29922;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-6: 24px;
+        --space-8: 32px;
+        --radius-sm: 4px;
+        --radius-md: 8px;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+          Arial, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--color-bg);
+        color: var(--color-text);
+        line-height: 1.5;
+      }
+
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-4) var(--space-8);
+      }
+
+      h1 {
+        font-size: 1.5rem;
+        margin: 0 0 var(--space-2);
+      }
+
+      p.intro {
+        color: var(--color-text-dim);
+        margin: 0 0 var(--space-6);
+        max-width: 70ch;
+      }
+
+      p.intro a,
+      .nav a {
+        color: var(--color-accent);
+      }
+
+      .nav {
+        margin: 0 0 var(--space-6);
+        font-size: 0.9rem;
+      }
+
+      form {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-6);
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .field {
+        display: grid;
+        gap: var(--space-1);
+      }
+
+      label {
+        font-size: 0.85rem;
+        color: var(--color-text-dim);
+      }
+
+      /* Drop zone for local files */
+      .dropzone {
+        border: 1.5px dashed var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-8) var(--space-4);
+        text-align: center;
+        color: var(--color-text-dim);
+        cursor: pointer;
+        transition:
+          border-color 150ms ease,
+          background 150ms ease;
+      }
+
+      .dropzone:hover,
+      .dropzone:focus-visible,
+      .dropzone.dragover {
+        border-color: var(--color-accent);
+        background: #11151d;
+        color: var(--color-text);
+        outline: none;
+      }
+
+      .dropzone strong {
+        color: var(--color-accent);
+      }
+
+      .dropzone .hint {
+        display: block;
+        margin-top: var(--space-2);
+        font-size: 0.8rem;
+      }
+
+      input[type='file'] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      #file-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: var(--space-1);
+      }
+
+      #file-list:empty {
+        display: none;
+      }
+
+      #file-list li {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-3);
+        font-size: 0.85rem;
+        padding: var(--space-1) var(--space-2);
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+      }
+
+      #file-list li .name {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      #file-list li .meta {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-shrink: 0;
+      }
+
+      #file-list li .size {
+        color: var(--color-text-dim);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .remove-file {
+        background: none;
+        border: none;
+        color: var(--color-text-dim);
+        font-size: 1.1rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: var(--space-1);
+        border-radius: var(--radius-sm);
+      }
+
+      .remove-file:hover,
+      .remove-file:focus-visible {
+        color: var(--color-mismatch);
+        outline: none;
+        background: #2a1416;
+      }
+
+      .form-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+      }
+
+      button.secondary {
+        background: none;
+        color: var(--color-text-dim);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-3) var(--space-4);
+        font-size: 0.95rem;
+        cursor: pointer;
+        min-height: 44px;
+      }
+
+      button.secondary:hover:not(:disabled) {
+        color: var(--color-text);
+        border-color: var(--color-text-dim);
+      }
+
+      button.secondary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      button[type='submit'] {
+        background: var(--color-accent);
+        color: #fff;
+        border: none;
+        border-radius: var(--radius-sm);
+        padding: var(--space-3) var(--space-4);
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        justify-self: start;
+        min-height: 44px;
+        min-width: 140px;
+      }
+
+      button[type='submit']:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      button[type='submit']:hover:not(:disabled) {
+        background: #4978e6;
+      }
+
+      .progress {
+        font-size: 0.9rem;
+        color: var(--color-text-dim);
+      }
+
+      #error-banner {
+        display: none;
+        margin-top: var(--space-4);
+        background: #2a1416;
+        border: 1px solid var(--color-mismatch);
+        color: #ffb4ae;
+        border-radius: var(--radius-sm);
+        padding: var(--space-3) var(--space-4);
+      }
+
+      #summary-banner {
+        display: none;
+        margin-top: var(--space-6);
+        gap: var(--space-4);
+        flex-wrap: wrap;
+      }
+
+      .stat {
+        flex: 1;
+        min-width: 110px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        text-align: center;
+      }
+
+      .stat .value {
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+      .stat .label {
+        font-size: 0.8rem;
+        color: var(--color-text-dim);
+      }
+
+      #report {
+        display: none;
+        margin-top: var(--space-6);
+      }
+
+      section.report-block {
+        margin-top: var(--space-6);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-4) var(--space-6);
+      }
+
+      section.report-block h2 {
+        font-size: 1.05rem;
+        margin: 0 0 var(--space-3);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: var(--space-1) var(--space-2);
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      th {
+        color: var(--color-text-dim);
+        font-weight: 600;
+      }
+
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      td.note {
+        color: var(--color-skip);
+        font-size: 0.8rem;
+      }
+
+      .action-group {
+        margin-top: var(--space-4);
+      }
+      .action-group h3 {
+        font-size: 0.95rem;
+        margin: 0 0 var(--space-1);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: var(--color-accent);
+      }
+
+      .ok {
+        color: var(--color-match);
+      }
+
+      #log-panel {
+        display: none;
+        margin-top: var(--space-6);
+        background: #0a0c10;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        max-height: 320px;
+        overflow-y: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+      }
+
+      .log-line {
+        padding: 1px 0;
+      }
+      .log-line.debug {
+        color: var(--color-text-dim);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>TestSummary Inventory <small style="color: var(--color-text-dim); font-weight: 400;">(local file)</small></h1>
+      <p class="intro">
+        Runs the same analysis as
+        <code>scripts/testsummary-inventory.mjs</code> entirely in your browser
+        — but over <em>local</em> files you pick or drop here. Nothing is
+        uploaded; the files are read directly off disk. For each
+        <code>*_testsummary.jsonl</code> artifact it builds an inventory of what
+        <em>survives</em> the <code>TestSummaryFormatter</code> — which record
+        actions, fields, and values are <em>not</em> filtered out — and flags
+        anything still present that the formatter's rules say to drop or strip.
+        Select multiple files to aggregate them into a single inventory.
+      </p>
+
+      <form id="inventory-form">
+        <div class="field">
+          <label for="file-input">TestSummary JSONL file(s)</label>
+          <div
+            class="dropzone"
+            id="dropzone"
+            role="button"
+            tabindex="0"
+            aria-describedby="dropzone-hint"
+          >
+            <strong>Choose files</strong> or drag &amp; drop here
+            <span class="hint" id="dropzone-hint"
+              >accepts <code>*.jsonl</code> testsummary artifacts — multiple
+              files are aggregated</span
+            >
+          </div>
+          <input
+            type="file"
+            id="file-input"
+            name="file-input"
+            accept=".jsonl,.json,.log,.txt,application/json"
+            multiple
+          />
+          <ul id="file-list" aria-live="polite"></ul>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="run-button" disabled>Build inventory</button>
+          <button type="button" class="secondary" id="restart-button" disabled>
+            Restart
+          </button>
+          <div class="progress" id="progress" hidden></div>
+        </div>
+      </form>
+
+      <div id="error-banner" role="alert"></div>
+
+      <div id="summary-banner">
+        <div class="stat">
+          <div class="value" id="stat-files">0</div>
+          <div class="label">files scanned</div>
+        </div>
+        <div class="stat">
+          <div class="value" id="stat-records">0</div>
+          <div class="label">records</div>
+        </div>
+        <div class="stat">
+          <div class="value" id="stat-bytes">0</div>
+          <div class="label">bytes</div>
+        </div>
+        <div class="stat">
+          <div class="value" id="stat-errors">0</div>
+          <div class="label">parse errors</div>
+        </div>
+      </div>
+
+      <div id="report" aria-live="polite"></div>
+
+      <div id="log-panel"></div>
+    </main>
+
+    <script type="module">
+      // Reference: the TestSummaryFormatter's own rules, mirrored from
+      // mozlog/formatters/testsummary.py, so the report can label findings as
+      // "expected to survive" vs "should be filtered".
+      const FORMATTER = {
+        DROPPED_ACTIONS: ['process_output', 'mozleak_total'],
+        LOG_KEPT_LEVEL: 'ERROR',
+        ALWAYS_STRIP: ['thread', 'pid', 'source', 'extra', 'tests'],
+        STRIP_PREFIX: 'stackwalk_',
+      };
+
+      // --- inventory accumulation (mirrors scripts/testsummary-inventory.mjs) ---
+
+      function newInventory() {
+        return {
+          actionCounts: {},
+          fieldsByAction: {},
+          logLevels: {},
+          testStatus: { expected: 0, unexpected: 0, noExpected: 0 },
+          leakage: {
+            strippedFields: {},
+            droppedActions: {},
+            nonErrorLogs: {},
+          },
+          totalRecords: 0,
+          totalBytes: 0,
+          parseErrors: 0,
+          filesScanned: 0,
+        };
+      }
+
+      function bump(obj, key, by = 1) {
+        obj[key] = (obj[key] ?? 0) + by;
+      }
+
+      function recordOne(inv, rec) {
+        const action = rec.action ?? '<no-action>';
+        bump(inv.actionCounts, action);
+
+        inv.fieldsByAction[action] ??= {};
+        for (const field of Object.keys(rec)) {
+          bump(inv.fieldsByAction[action], field);
+          if (
+            FORMATTER.ALWAYS_STRIP.includes(field) ||
+            field.startsWith(FORMATTER.STRIP_PREFIX)
+          ) {
+            bump(inv.leakage.strippedFields, field);
+          }
+        }
+
+        if (action === 'log') {
+          const level = rec.level ?? '<no-level>';
+          bump(inv.logLevels, level);
+          if (level !== FORMATTER.LOG_KEPT_LEVEL)
+            bump(inv.leakage.nonErrorLogs, level);
+        }
+
+        if (action === 'test_status') {
+          if (rec.expected === undefined) inv.testStatus.noExpected++;
+          else if (rec.status === rec.expected) inv.testStatus.expected++;
+          else inv.testStatus.unexpected++;
+        }
+
+        if (FORMATTER.DROPPED_ACTIONS.includes(action))
+          bump(inv.leakage.droppedActions, action);
+      }
+
+      // Fold one file's records into the shared inventory.
+      function ingestText(inv, text) {
+        inv.filesScanned++;
+        inv.totalBytes += text.length;
+        for (const rawLine of text.split('\n')) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          let rec;
+          try {
+            rec = JSON.parse(line);
+          } catch {
+            inv.parseErrors++;
+            continue;
+          }
+          inv.totalRecords++;
+          recordOne(inv, rec);
+        }
+      }
+
+      // Read each selected file off disk and ingest it. No network at all.
+      async function run(files, inv, log, onProgress) {
+        log.info(`Reading ${files.length} local file(s)`);
+        let done = 0;
+        for (const file of files) {
+          try {
+            const text = await file.text();
+            ingestText(inv, text);
+          } catch (e) {
+            log.debug(`${file.name}: ${e.message}`);
+          } finally {
+            done++;
+            onProgress(done, files.length);
+          }
+        }
+        log.info(
+          `Done: ${inv.filesScanned} file(s), ${inv.totalRecords} record(s)`,
+        );
+      }
+
+      // --- report rendering ---
+
+      const fmt = (n) => Number(n).toLocaleString('en-US');
+
+      function sortedEntries(obj) {
+        return Object.entries(obj).sort((a, b) => b[1] - a[1]);
+      }
+
+      function el(tag, attrs = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k === 'class') node.className = v;
+          else if (k === 'text') node.textContent = v;
+          else node.setAttribute(k, v);
+        }
+        for (const child of children) node.appendChild(child);
+        return node;
+      }
+
+      function countTable(entries, headers, noteFor) {
+        const table = el('table');
+        const thead = el('tr', {}, [
+          el('th', { text: headers[0] }),
+          el('th', { class: 'num', text: headers[1] }),
+        ]);
+        table.appendChild(el('thead', {}, [thead]));
+        const tbody = el('tbody');
+        for (const [key, count] of entries) {
+          const note = noteFor ? noteFor(key) : '';
+          const row = el('tr', {}, [
+            el('td', { text: key }),
+            el('td', { class: 'num', text: fmt(count) }),
+          ]);
+          if (note) row.appendChild(el('td', { class: 'note', text: note }));
+          tbody.appendChild(row);
+        }
+        table.appendChild(tbody);
+        return table;
+      }
+
+      function block(title) {
+        return el('section', { class: 'report-block' }, [
+          el('h2', { text: title }),
+        ]);
+      }
+
+      function renderReport(inv) {
+        const report = document.getElementById('report');
+        report.textContent = '';
+
+        // Actions
+        const actionsBlock = block('Actions that survive (by record count)');
+        actionsBlock.appendChild(
+          countTable(sortedEntries(inv.actionCounts), ['action', 'records'], (a) =>
+            FORMATTER.DROPPED_ACTIONS.includes(a)
+              ? 'formatter is supposed to DROP this action'
+              : '',
+          ),
+        );
+        report.appendChild(actionsBlock);
+
+        // Per-action fields
+        const fieldsBlock = block('Fields present per surviving action');
+        for (const [action] of sortedEntries(inv.actionCounts)) {
+          const group = el('div', { class: 'action-group' }, [
+            el('h3', { text: action }),
+          ]);
+          group.appendChild(
+            countTable(
+              sortedEntries(inv.fieldsByAction[action]),
+              ['field', 'records'],
+              (f) =>
+                FORMATTER.ALWAYS_STRIP.includes(f) ||
+                f.startsWith(FORMATTER.STRIP_PREFIX)
+                  ? 'formatter is supposed to STRIP this field'
+                  : '',
+            ),
+          );
+          fieldsBlock.appendChild(group);
+        }
+        report.appendChild(fieldsBlock);
+
+        // log levels
+        const logBlock = block('log level distribution (action === "log")');
+        if (Object.keys(inv.logLevels).length === 0) {
+          logBlock.appendChild(el('p', { text: '(no log records survived)' }));
+        } else {
+          logBlock.appendChild(
+            countTable(sortedEntries(inv.logLevels), ['level', 'records'], (l) =>
+              l !== FORMATTER.LOG_KEPT_LEVEL
+                ? 'only ERROR is supposed to survive'
+                : '',
+            ),
+          );
+        }
+        report.appendChild(logBlock);
+
+        // test_status
+        const tsBlock = block('test_status: expected vs unexpected');
+        tsBlock.appendChild(
+          countTable(
+            [
+              ['unexpected (status != expected)', inv.testStatus.unexpected],
+              ['expected (status == expected)', inv.testStatus.expected],
+              ['no "expected" field', inv.testStatus.noExpected],
+            ],
+            ['kind', 'records'],
+            (k) =>
+              k.startsWith('expected (')
+                ? 'docstring says drop these; current code keeps them'
+                : '',
+          ),
+        );
+        report.appendChild(tsBlock);
+
+        // leakage
+        const leakBlock = block(
+          'Leakage check (present but the formatter rules say to remove)',
+        );
+        const leakRows = [
+          ...sortedEntries(inv.leakage.droppedActions).map(([k, v]) => [
+            `dropped action present: ${k}`,
+            v,
+          ]),
+          ...sortedEntries(inv.leakage.strippedFields).map(([k, v]) => [
+            `stripped field present: ${k}`,
+            v,
+          ]),
+          ...sortedEntries(inv.leakage.nonErrorLogs).map(([k, v]) => [
+            `non-ERROR log present: ${k}`,
+            v,
+          ]),
+        ];
+        if (leakRows.length === 0) {
+          leakBlock.appendChild(
+            el('p', { class: 'ok', text: 'none — output matches the formatter rules' }),
+          );
+        } else {
+          leakBlock.appendChild(countTable(leakRows, ['finding', 'records']));
+        }
+        report.appendChild(leakBlock);
+
+        report.style.display = 'block';
+      }
+
+      // --- UI wiring ---
+
+      const form = document.getElementById('inventory-form');
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+      const fileList = document.getElementById('file-list');
+      const runButton = document.getElementById('run-button');
+      const restartButton = document.getElementById('restart-button');
+      const progressEl = document.getElementById('progress');
+      const errorBanner = document.getElementById('error-banner');
+      const summaryBanner = document.getElementById('summary-banner');
+      const logPanel = document.getElementById('log-panel');
+
+      // Selected files live here; a FileList from <input> can't be merged with
+      // dropped files, so we keep our own array.
+      let selectedFiles = [];
+
+      const humanBytes = (n) => {
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      };
+
+      // Hide any previous results so the report never lags behind the current
+      // file selection.
+      function resetResults() {
+        errorBanner.style.display = 'none';
+        summaryBanner.style.display = 'none';
+        document.getElementById('report').style.display = 'none';
+        logPanel.style.display = 'none';
+        logPanel.textContent = '';
+        progressEl.hidden = true;
+      }
+
+      function removeFile(index) {
+        selectedFiles.splice(index, 1);
+        renderFileList();
+        // The displayed inventory is now stale — clear it; the user re-runs.
+        resetResults();
+      }
+
+      function renderFileList() {
+        fileList.textContent = '';
+        selectedFiles.forEach((file, index) => {
+          const removeBtn = el('button', {
+            type: 'button',
+            class: 'remove-file',
+            'aria-label': `Remove ${file.name}`,
+            title: `Remove ${file.name}`,
+            text: '×',
+          });
+          removeBtn.addEventListener('click', () => removeFile(index));
+          fileList.appendChild(
+            el('li', {}, [
+              el('span', { class: 'name', text: file.name }),
+              el('span', { class: 'meta' }, [
+                el('span', { class: 'size', text: humanBytes(file.size) }),
+                removeBtn,
+              ]),
+            ]),
+          );
+        });
+        runButton.disabled = selectedFiles.length === 0;
+        restartButton.disabled = selectedFiles.length === 0;
+      }
+
+      function addFiles(fileLike) {
+        const incoming = Array.from(fileLike);
+        // De-dup by name+size so re-dropping the same file doesn't double-count.
+        const seen = new Set(selectedFiles.map((f) => `${f.name}:${f.size}`));
+        for (const file of incoming) {
+          const key = `${file.name}:${file.size}`;
+          if (!seen.has(key)) {
+            selectedFiles.push(file);
+            seen.add(key);
+          }
+        }
+        renderFileList();
+        // Selection changed — any shown inventory no longer matches it.
+        resetResults();
+      }
+
+      // Clear everything back to the initial state.
+      restartButton.addEventListener('click', () => {
+        selectedFiles = [];
+        fileInput.value = '';
+        renderFileList();
+        resetResults();
+        dropzone.focus();
+      });
+
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      fileInput.addEventListener('change', () => {
+        addFiles(fileInput.files);
+        // Reset so selecting the same file again still fires "change".
+        fileInput.value = '';
+      });
+
+      for (const type of ['dragenter', 'dragover']) {
+        dropzone.addEventListener(type, (event) => {
+          event.preventDefault();
+          dropzone.classList.add('dragover');
+        });
+      }
+      for (const type of ['dragleave', 'drop']) {
+        dropzone.addEventListener(type, (event) => {
+          event.preventDefault();
+          dropzone.classList.remove('dragover');
+        });
+      }
+      dropzone.addEventListener('drop', (event) => {
+        if (event.dataTransfer?.files?.length) addFiles(event.dataTransfer.files);
+      });
+
+      function appendLogLine(text, kind) {
+        const line = document.createElement('div');
+        line.className = kind ? `log-line ${kind}` : 'log-line';
+        line.textContent = text;
+        logPanel.appendChild(line);
+        logPanel.scrollTop = logPanel.scrollHeight;
+      }
+
+      const log = {
+        info: (text) => appendLogLine(text),
+        debug: (text) => appendLogLine(text, 'debug'),
+      };
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (selectedFiles.length === 0) return;
+
+        errorBanner.style.display = 'none';
+        summaryBanner.style.display = 'none';
+        document.getElementById('report').style.display = 'none';
+        logPanel.style.display = 'block';
+        logPanel.textContent = '';
+        runButton.disabled = true;
+        progressEl.hidden = false;
+        progressEl.textContent = 'Starting…';
+
+        const inv = newInventory();
+        try {
+          await run(selectedFiles, inv, log, (done, total) => {
+            progressEl.textContent = `Reading file ${done}/${total}…`;
+          });
+          document.getElementById('stat-files').textContent = fmt(
+            inv.filesScanned,
+          );
+          document.getElementById('stat-records').textContent = fmt(
+            inv.totalRecords,
+          );
+          document.getElementById('stat-bytes').textContent = fmt(
+            inv.totalBytes,
+          );
+          document.getElementById('stat-errors').textContent = fmt(
+            inv.parseErrors,
+          );
+          summaryBanner.style.display = 'flex';
+          renderReport(inv);
+        } catch (e) {
+          errorBanner.textContent = e.message;
+          errorBanner.style.display = 'block';
+        } finally {
+          runButton.disabled = selectedFiles.length === 0;
+          progressEl.hidden = true;
+        }
+      });
+    </script>
+  </body>
+</html>
