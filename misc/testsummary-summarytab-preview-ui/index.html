@@ -122,10 +122,23 @@
         vertical-align: baseline;
       }
 
+      /* The row that shows and hides the lines of a test past its first few:
+       * a button set under the text of those lines, past their action icon. */
+      .btn.summary-fold-toggle {
+        --bs-btn-font-size: 11px;
+        --bs-btn-padding-y: 2px;
+        --bs-btn-padding-x: 0;
+        --bs-btn-border-width: 0;
+        margin-left: 14px;
+      }
+
       /* Underlined in every state, where the links of the app are not. */
       .btn.summary-count-toggle,
       .btn.summary-count-toggle:hover,
-      .btn.summary-count-toggle:focus-visible {
+      .btn.summary-count-toggle:focus-visible,
+      .btn.summary-fold-toggle,
+      .btn.summary-fold-toggle:hover,
+      .btn.summary-fold-toggle:focus-visible {
         text-decoration: underline;
         text-underline-offset: 2px;
       }
@@ -798,6 +811,7 @@
         withLineBugSuggestions,
         prepareBugSuggestions,
         withWorkerLines,
+        groupFailureLines,
         normalizeSearch,
         diffSearches,
         jobLabel,
@@ -2448,12 +2462,74 @@
         return { counts, listItem };
       }
 
+      // Mirrors FoldedLines.jsx: the lines of a test past its first few, under
+      // the row that shows and hides them. `startsOpen` is the app's rule (the
+      // fold holds the line flagged "NEW"), until the reader chooses. The
+      // amber of `needsTriage` is this page's own: a fold must not keep a
+      // difference nobody looked at yet out of sight.
+      function renderFoldedLines(
+        stateKey,
+        hidden,
+        startsOpen,
+        needsTriage,
+        renderLine,
+      ) {
+        const listId = `${stateKey}-folded-lines`;
+        const chevron = el('i', { 'aria-hidden': 'true' });
+        const button = el(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-link summary-fold-toggle',
+            'aria-controls': listId,
+          },
+          [
+            chevron,
+            document.createTextNode(
+              `${fmt(hidden.length)} more lines for this test`,
+            ),
+          ],
+        );
+        const row = el(
+          'div',
+          needsTriage
+            ? {
+                class: 'failure-diff-unique',
+                title: 'Holds lines the other tab does not list',
+              }
+            : {},
+          [button],
+        );
+        const list = el('ul', { id: listId, class: 'list-unstyled mb-0' });
+
+        const show = () => {
+          const open = openFoldState.get(stateKey) ?? startsOpen;
+          button.setAttribute('aria-expanded', String(open));
+          chevron.className = `fa-solid ${
+            open ? 'fa-angle-up' : 'fa-angle-down'
+          } me-1`;
+          list.hidden = !open;
+          list.replaceChildren(...(open ? hidden.map(renderLine) : []));
+        };
+        button.addEventListener('click', () => {
+          openFoldState.set(
+            stateKey,
+            !(openFoldState.get(stateKey) ?? startsOpen),
+          );
+          show();
+        });
+        show();
+        return el('li', {}, [row, list]);
+      }
+
       // Mirrors SummaryTab.jsx's #summary-tab render. `countsLine` is an
       // already-built <p> summarizing the pass/fail/skip counts (SummaryTab
       // has real counts to show; FailureSummaryTab has none, so it just
       // shows a suggestion count instead). `leadingItem` is an <li> that goes
       // before the failure lines: the open list of skipped or known
-      // intermittent tests.
+      // intermittent tests. `foldKey` names the job of a list whose tests fold
+      // their lines past the first few, as the Summary tab does; the classic
+      // list has none and is shown whole.
       function renderFailureListPanel(
         panelId,
         ariaLabel,
@@ -2466,6 +2542,7 @@
         diffOnly,
         diffLabel,
         leadingItem = null,
+        foldKey = null,
       ) {
         const panel = el('div', {
           id: panelId,
@@ -2507,19 +2584,43 @@
             ]),
           );
         } else {
-          suggestions.forEach((suggestion, index) =>
+          const renderLine = ({ suggestion, index }) =>
+            renderFailureItem(
+              suggestion,
+              job,
+              serverUrl,
+              project,
+              diffOnly,
+              diffLabel,
+              index === newFailures.firstIndex,
+            );
+          const groups = foldKey
+            ? groupFailureLines(suggestions)
+            : [
+                {
+                  visible: suggestions.map((suggestion, index) => ({
+                    suggestion,
+                    index,
+                  })),
+                  hidden: [],
+                },
+              ];
+          groups.forEach(({ visible, hidden }) => {
+            visible.forEach(line => list.appendChild(renderLine(line)));
+            if (!hidden.length) return;
             list.appendChild(
-              renderFailureItem(
-                suggestion,
-                job,
-                serverUrl,
-                project,
-                diffOnly,
-                diffLabel,
-                index === newFailures.firstIndex,
+              renderFoldedLines(
+                `${foldKey}:${visible[0].index}`,
+                hidden,
+                hidden.some(({ index }) => index === newFailures.firstIndex),
+                untriagedDiffOnly(
+                  hidden.map(({ suggestion }) => suggestion),
+                  diffOnly,
+                ).length > 0,
+                renderLine,
               ),
-            ),
-          );
+            );
+          });
         }
         panel.appendChild(list);
         return panel;
@@ -2740,6 +2841,7 @@
             summaryDiffOnly,
             'Failure Summary Tab',
             outcomeCounts.listItem,
+            anchorId,
           ),
         );
         columns.appendChild(summaryCol);
@@ -3135,6 +3237,11 @@
       // "notFinished") whose list of tests is open in that job, kept across
       // those rebuilds the same way.
       const openOutcomeState = new Map();
+
+      // `anchorId:index of the test's first line` -> open, for the folds of
+      // lines the user opened or closed by hand, kept across those rebuilds
+      // too.
+      const openFoldState = new Map();
 
       // The fragment the page was opened with, or one pasted while a run is in
       // flight. Consumed by the flush that brings its job in — which, for a
@@ -3682,6 +3789,7 @@
         // Anchors are per task, so nothing carries over to another push.
         manualJobOpenState.clear();
         openOutcomeState.clear();
+        openFoldState.clear();
 
         document.getElementById('report').textContent = '';
         updateStatBanner();
