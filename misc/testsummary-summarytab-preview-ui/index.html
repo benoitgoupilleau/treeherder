@@ -2463,17 +2463,10 @@
       }
 
       // Mirrors FoldedLines.jsx: the lines of a test past its first few, under
-      // the row that shows and hides them. `startsOpen` is the app's rule (the
-      // fold holds the line flagged "NEW"), until the reader chooses. The
-      // amber of `needsTriage` is this page's own: a fold must not keep a
+      // the row that shows and hides them, folded until the reader opens it.
+      // The amber of `needsTriage` is this page's own: a fold must not keep a
       // difference nobody looked at yet out of sight.
-      function renderFoldedLines(
-        stateKey,
-        hidden,
-        startsOpen,
-        needsTriage,
-        renderLine,
-      ) {
+      function renderFoldedLines(stateKey, hidden, needsTriage, renderLine) {
         const listId = `${stateKey}-folded-lines`;
         const chevron = el('i', { 'aria-hidden': 'true' });
         const button = el(
@@ -2503,7 +2496,7 @@
         const list = el('ul', { id: listId, class: 'list-unstyled mb-0' });
 
         const show = () => {
-          const open = openFoldState.get(stateKey) ?? startsOpen;
+          const open = openFoldState.get(stateKey) === true;
           button.setAttribute('aria-expanded', String(open));
           chevron.className = `fa-solid ${
             open ? 'fa-angle-up' : 'fa-angle-down'
@@ -2512,10 +2505,7 @@
           list.replaceChildren(...(open ? hidden.map(renderLine) : []));
         };
         button.addEventListener('click', () => {
-          openFoldState.set(
-            stateKey,
-            !(openFoldState.get(stateKey) ?? startsOpen),
-          );
+          openFoldState.set(stateKey, openFoldState.get(stateKey) !== true);
           show();
         });
         show();
@@ -2595,7 +2585,9 @@
               index === newFailures.firstIndex,
             );
           const groups = foldKey
-            ? groupFailureLines(suggestions)
+            ? groupFailureLines(suggestions, {
+                newIndex: newFailures.firstIndex,
+              })
             : [
                 {
                   visible: suggestions.map((suggestion, index) => ({
@@ -2612,7 +2604,6 @@
               renderFoldedLines(
                 `${foldKey}:${visible[0].index}`,
                 hidden,
-                hidden.some(({ index }) => index === newFailures.firstIndex),
                 untriagedDiffOnly(
                   hidden.map(({ suggestion }) => suggestion),
                   diffOnly,
