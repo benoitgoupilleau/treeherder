@@ -43,6 +43,18 @@ jobs:
           cp -r misc/testsummary-summarytab-preview-ui/. _site/testsummary-summarytab-preview/
           cp -r misc/testsummary-divergence-ui/. _site/testsummary-divergence/
           cp -r misc/shared/. _site/shared/
+          # Pages serves every file with max-age=600, and a browser caches a
+          # page and the modules it imports apart: for ten minutes after a
+          # deploy, a new page could import a module cached from before it and
+          # fail on an export that module lacks. Naming the commit in the
+          # module URLs makes the pages of a deploy fetch its modules.
+          version="${GITHUB_SHA::8}"
+          find _site -name '*.html' -exec \
+            sed -i -E "s#(\.\./shared/[a-z]+\.m?js)#\1?v=${version}#g" {} +
+          sed -i -E "s#(\./pages\.mjs)#\1?v=${version}#" _site/shared/nav.js
+          # A renamed module or import must not drop the stamp unnoticed.
+          grep -q "shared/testsummary.js?v=${version}" _site/testsummary-summarytab-preview/index.html
+          grep -q "pages.mjs?v=${version}" _site/shared/nav.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
