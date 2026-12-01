@@ -35,6 +35,10 @@
 // so it is implicitly used everywhere.
 // ---------------------------------------------------------------------------
 const USED = {
+  // A suite with no `suite_end` is one the harness never finished: its
+  // unfinished tests are not failures.
+  suite_start: ['action'],
+  suite_end: ['action'],
   group_start: ['action', 'name'],
   group_end: ['action'],
   // `subsuite` and `test` key a run: one test can run in several subsuites.
