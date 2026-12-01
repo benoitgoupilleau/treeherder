@@ -157,6 +157,27 @@
         border-left: 2px solid #0004;
       }
 
+      .failure-summary-new-message {
+        padding: 2px 4px 0;
+        font-size: 11px;
+        background-color: var(--failure-bg-color);
+        color: var(--failure-color);
+      }
+
+      .btn-orange {
+        padding: 6px 12px;
+        font-size: 14px;
+        font-weight: 700;
+        background-color: var(--failure-bg-color);
+        color: var(--failure-color);
+      }
+
+      /* ui/css/treeherder-base.css */
+      :root {
+        --failure-bg-color: #f7c194;
+        --failure-color: #743603;
+      }
+
       /* ui/css/treeherder-custom-styles.css */
       .font-size-11 {
         font-size: 11px;
@@ -771,11 +792,11 @@
         buildTestSummary,
         listTestsByOutcome,
         buildFailureSuggestions,
-        decorateBugs,
+        findNewFailureLines,
         matchBugSuggestions,
         linesWithoutClassicMatch,
         withLineBugSuggestions,
-        filterGenericFailures,
+        prepareBugSuggestions,
         withWorkerLines,
         normalizeSearch,
         diffSearches,
@@ -1329,6 +1350,7 @@
 
       // Mirrors SummaryItem.jsx. `diffOnly`/`diffLabel` are preview-only
       // additions to highlight failure lines missing from the other tab.
+      // `showNewButton` flags the first new failure line of the list.
       function renderFailureItem(
         suggestion,
         job,
@@ -1336,6 +1358,7 @@
         project,
         diffOnly,
         diffLabel,
+        showNewButton = false,
       ) {
         const li = el('li');
         const isDiffOnly = Boolean(diffOnly?.has(suggestion));
@@ -1365,6 +1388,18 @@
           openInternalIssueFiler(suggestion, job, serverUrl),
         );
         line.appendChild(internalIssueIconEl);
+        if (showNewButton) {
+          // The classes react-bootstrap's <Button> renders.
+          line.appendChild(
+            el('button', {
+              type: 'button',
+              class: 'btn-orange border-outline-secondary btn btn-primary',
+              title:
+                'number of times this error message has been seen until now (including this run)',
+              text: 'NEW',
+            }),
+          );
+        }
         const lineText = el('span', {
           class: 'align-middle ms-1 failure-line-text',
         });
@@ -2444,6 +2479,19 @@
           class: 'list-unstyled w-100 mb-0 text-small font-size-11',
         });
         if (leadingItem) list.appendChild(leadingItem);
+        const newFailures = findNewFailureLines(suggestions, project);
+        if (newFailures.count > 0) {
+          list.appendChild(
+            el('li', {}, [
+              el('button', {
+                type: 'button',
+                class: 'failure-summary-new-message border-0 btn btn-primary',
+                title: 'New Test Failure',
+                text: `${newFailures.count} new failure line(s). First one is flagged, it might be good to look at all failures in this job.`,
+              }),
+            ]),
+          );
+        }
         if (!suggestions.length) {
           list.appendChild(
             el('li', {}, [
@@ -2454,7 +2502,7 @@
             ]),
           );
         } else {
-          suggestions.forEach((suggestion) =>
+          suggestions.forEach((suggestion, index) =>
             list.appendChild(
               renderFailureItem(
                 suggestion,
@@ -2463,6 +2511,7 @@
                 project,
                 diffOnly,
                 diffLabel,
+                index === newFailures.firstIndex,
               ),
             ),
           );
@@ -2748,12 +2797,7 @@
         const summary = buildTestSummary(text);
         // The classic list as the Summary tab gets it (prepareBugSuggestions
         // in useJobDetails.js), which its summary lines are matched against.
-        const failureSuggestions = filterGenericFailures(
-          bugSuggestions.map((s) => {
-            decorateBugs(s);
-            return s;
-          }),
-        );
+        const failureSuggestions = prepareBugSuggestions(bugSuggestions);
         // The summary lines that list holds no line for get bugs by their own
         // text too, as useLineBugSuggestions.js asks for them.
         const summaryLines = buildFailureSuggestions(summary);

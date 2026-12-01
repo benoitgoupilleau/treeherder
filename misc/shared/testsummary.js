@@ -32,6 +32,8 @@ const BZ_BASE_URL = 'https://bugzilla.mozilla.org/';
 const BUG_SUGGESTION_LIMIT = 20;
 // Mirrors ui/helpers/constants.js#requiredInternalOccurrences.
 const REQUIRED_INTERNAL_OCCURRENCES = 3;
+// Mirrors ui/helpers/constants.js#thTryRepos.
+const TRY_REPOS = ['try', 'firefox-dev'];
 // How far back the "Latest finished push" button looks before giving up.
 // Autoland routinely has a dozen-plus pushes in flight at once, so a
 // shallow window comes back empty exactly when the repo is busiest; the
@@ -1196,6 +1198,18 @@ function listTestsByOutcome(summary) {
   return lists;
 }
 
+// Mirrors ui/helpers/display.js#getSearchWords: the words of a line, the ones
+// a single character long left out. The Bug Filer reads them as
+// `search_terms` to decide which lead of the line its summary keeps.
+const getSearchWords = text => {
+  const tokens = text.split(/[^a-zA-Z0-9_-]+/);
+
+  return tokens.reduce(
+    (acc, token) => (token.length > 1 ? [...acc, token] : acc),
+    [],
+  );
+};
+
 function buildFailureSuggestions(summary) {
   if (!summary) return [];
 
@@ -1227,6 +1241,7 @@ function buildFailureSuggestions(summary) {
         const suggestion = {
           search,
           path_end: test.harness ? test.pathEnd : test.name,
+          search_terms: getSearchWords(search),
           // Bug suggestions match on test path, so every line of a test
           // would otherwise get the same bugs. Only the first carries them.
           primary: index === 0,
@@ -1292,6 +1307,27 @@ const decorateBugs = (suggestion) => {
     suggestion.valid_open_recent || suggestion.valid_all_others;
 };
 
+// Ported from ui/helpers/testSummary.js#isNewFailureLine: a "new failure"
+// line is a three-part `search` that is either flagged new in the revision
+// or, on a try repo, has never been seen before (`counter === 0`). Both tabs
+// flag the same lines.
+const isNewFailureLine = (suggestion, repoName) =>
+  suggestion.search.split(' | ').length === 3 &&
+  (suggestion.failure_new_in_rev === true ||
+    (suggestion.counter === 0 && TRY_REPOS.includes(repoName)));
+
+// Ported from ui/helpers/testSummary.js#findNewFailureLines: how many new
+// failure lines a list has, for the banner, and the index of the first one,
+// the only line flagged "NEW".
+const findNewFailureLines = (suggestions, repoName) => {
+  const isNew = suggestion => isNewFailureLine(suggestion, repoName);
+
+  return {
+    count: suggestions.filter(isNew).length,
+    firstIndex: suggestions.findIndex(isNew),
+  };
+};
+
 // Ported from ui/helpers/testSummary.js#matchBugSuggestions: gives the
 // summary's failure lines the bugs of the classic `/bug_suggestions/` list. A
 // classic line the summary holds with the same text gives its bugs to that
@@ -1300,7 +1336,9 @@ const decorateBugs = (suggestion) => {
 // the others yet keeps its own bugs, and a line with no path at all (a leak
 // total, a LeakSanitizer report) still gets them. The classic lines left,
 // worded differently or missing from the artifact, go by test path to every
-// failing test they match.
+// failing test they match. Whether a line is new (`failure_new_in_rev` /
+// `counter`) is copied from the classic line with the same text: the backend
+// decides it per line.
 function matchBugSuggestions(failureSuggestions, bugSuggestions) {
   if (!failureSuggestions || !failureSuggestions.length)
     return failureSuggestions;
@@ -1312,6 +1350,12 @@ function matchBugSuggestions(failureSuggestions, bugSuggestions) {
   // The text a summary line is matched on: the classic one when it differs.
   const textOf = suggestion =>
     normalizeSearchLine(suggestion.classicLine ?? suggestion.search);
+
+  const classicByLine = new Map();
+  bugSuggestions.forEach(bugSuggestion => {
+    const key = normalizeSearchLine(bugSuggestion.search);
+    if (!classicByLine.has(key)) classicByLine.set(key, bugSuggestion);
+  });
 
   // The texts of each test's lines, under the first line of the test, which
   // carries the bugs: a test's other lines follow its first one.
@@ -1328,6 +1372,11 @@ function matchBugSuggestions(failureSuggestions, bugSuggestions) {
   const claimedTexts = new Set(failureSuggestions.map(textOf).filter(Boolean));
 
   failureSuggestions.forEach((suggestion) => {
+    // Every line gets this, primary or not: each one is its own message.
+    const classic = classicByLine.get(textOf(suggestion));
+    suggestion.failure_new_in_rev = classic?.failure_new_in_rev ?? false;
+    suggestion.counter = classic?.counter ?? null;
+
     // Non-primary lines share a test path with the primary one; attaching
     // bugs to them too would duplicate the suggestions under every line.
     if (suggestion.primary === false) {
@@ -1416,8 +1465,8 @@ function withLineBugSuggestions(suggestions, resultsByText) {
 // Ported from ui/helpers/testSummary.js#isGenericFailure /
 // #filterGenericFailureLines / #filterGenericFailures — used to build the
 // Failure Summary Tab column's suggestion list from the raw bug_suggestions
-// response, the same way the real Summary tab does in prepareBugSuggestions,
-// and to leave the same lines out of the comparison of the two tabs.
+// response (prepareBugSuggestions below), and to leave the same lines out of
+// the comparison of the two tabs.
 function isGenericFailure(search, pathEnd) {
   const match =
     search.match(/^TEST-UNEXPECTED-\w+ \| (.+?) \| finished in \d+ms$/) ||
@@ -1474,6 +1523,32 @@ function filterGenericFailures(suggestions) {
   });
 
   return filtered;
+}
+
+// Ported from ui/helpers/testSummary.js#prepareBugSuggestions: the classic
+// `/bug_suggestions/` list as the Summary tab gets it (useJobDetails.js). It
+// leaves `showBugSuggestions` to filterGenericFailures, which sets it only
+// when the list holds more than one line: a lone classic line shows no bugs,
+// in the real tab as here.
+function prepareBugSuggestions(suggestions) {
+  const list = Array.isArray(suggestions) ? suggestions : [];
+  list.forEach(suggestion => {
+    suggestion.bugs.too_many_open_recent =
+      suggestion.bugs.open_recent.length > BUG_SUGGESTION_LIMIT;
+    suggestion.bugs.too_many_all_others =
+      suggestion.bugs.all_others.length > BUG_SUGGESTION_LIMIT;
+    suggestion.valid_open_recent =
+      suggestion.bugs.open_recent.length > 0 &&
+      !suggestion.bugs.too_many_open_recent;
+    suggestion.valid_all_others =
+      suggestion.bugs.all_others.length > 0 &&
+      !suggestion.bugs.too_many_all_others &&
+      // If we have too many open_recent bugs, we're unlikely to have
+      // relevant all_others bugs, so don't show them either.
+      !suggestion.bugs.too_many_open_recent;
+  });
+
+  return filterGenericFailures(list);
 }
 
 // Ported from ui/helpers/testSummary.js#isWorkerLine / #withWorkerLines: the
@@ -1608,10 +1683,12 @@ export {
   buildFailureSuggestions,
   // Bug suggestions
   decorateBugs,
+  findNewFailureLines,
   matchBugSuggestions,
   linesWithoutClassicMatch,
   withLineBugSuggestions,
   filterGenericFailures,
+  prepareBugSuggestions,
   isWorkerLine,
   withWorkerLines,
   // Tab comparison

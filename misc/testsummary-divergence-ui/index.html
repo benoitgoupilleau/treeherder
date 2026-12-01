@@ -1324,8 +1324,7 @@
         buildTestSummary,
         buildFailureSuggestions,
         matchBugSuggestions,
-        decorateBugs,
-        filterGenericFailures,
+        prepareBugSuggestions,
         withWorkerLines,
         diffSearches,
         jobAnchorId,
@@ -1725,12 +1724,7 @@
           ),
           bugSuggestions,
         );
-        const failureSuggestions = filterGenericFailures(
-          bugSuggestions.map((s) => {
-            decorateBugs(s);
-            return s;
-          }),
-        );
+        const failureSuggestions = prepareBugSuggestions(bugSuggestions);
         const { onlyInSummary, onlyInFailureSummary } = diffSearches(
           suggestions,
           failureSuggestions,
