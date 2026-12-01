@@ -2462,11 +2462,18 @@
         return { counts, listItem };
       }
 
-      // Mirrors FoldedLines.jsx: the lines of a test past its first few, under
-      // the row that shows and hides them, folded until the reader opens it.
+      // Mirrors FoldedLines.jsx: the lines of a test or of a harness error that
+      // are not shown at first, under the row that shows and hides them
+      // (`label`), folded until the reader opens it.
       // The amber of `needsTriage` is this page's own: a fold must not keep a
       // difference nobody looked at yet out of sight.
-      function renderFoldedLines(stateKey, hidden, needsTriage, renderLine) {
+      function renderFoldedLines(
+        stateKey,
+        label,
+        hidden,
+        needsTriage,
+        renderLine,
+      ) {
         const listId = `${stateKey}-folded-lines`;
         const chevron = el('i', { 'aria-hidden': 'true' });
         const button = el(
@@ -2476,12 +2483,7 @@
             class: 'btn btn-link summary-fold-toggle',
             'aria-controls': listId,
           },
-          [
-            chevron,
-            document.createTextNode(
-              `${fmt(hidden.length)} more lines for this test`,
-            ),
-          ],
+          [chevron, document.createTextNode(label)],
         );
         const row = el(
           'div',
@@ -2603,6 +2605,9 @@
             list.appendChild(
               renderFoldedLines(
                 `${foldKey}:${visible[0].index}`,
+                `${fmt(hidden.length)} more lines for this ${
+                  visible[0].suggestion.testLine ? 'test' : 'error'
+                }`,
                 hidden,
                 untriagedDiffOnly(
                   hidden.map(({ suggestion }) => suggestion),
