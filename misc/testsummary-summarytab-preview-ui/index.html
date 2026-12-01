@@ -2309,12 +2309,17 @@
           label: 'known intermittent',
           title: 'Known intermittent tests',
         },
+        {
+          outcome: 'notFinished',
+          label: 'not finished',
+          title: 'Tests not finished',
+        },
       ];
 
       // Mirrors TestOutcomeList.jsx: the tests behind one count of the summary
       // line (see listTestsByOutcome), by manifest. A test comes with what the
-      // artifact says of it: why it was skipped, or the statuses that made it
-      // a known intermittent.
+      // artifact says of it: why it was skipped, the statuses that made it a
+      // known intermittent, or what the harness still owed it when it stopped.
       function renderTestOutcomeList(id, title, groups) {
         const section = el('section', {
           id,
@@ -2685,6 +2690,11 @@
             outcomeCounts.counts.knownIntermittent,
           );
         }
+        // Tests the harness stopped before it could finish them.
+        if (counts.notFinished > 0) {
+          summaryCountsLine.appendChild(document.createTextNode(', '));
+          summaryCountsLine.appendChild(outcomeCounts.counts.notFinished);
+        }
         if (otherFailures > 0) {
           summaryCountsLine.appendChild(document.createTextNode(', '));
           summaryCountsLine.appendChild(
@@ -2719,7 +2729,11 @@
             'Summary',
             summaryCountsLine,
             suggestions,
-            'No failures found in the summary.',
+            // A run something cut short has no failure of its own to show:
+            // saying so keeps it from reading as a clean one.
+            summary.interrupted
+              ? 'No failures found in the summary: the harness stopped before the run finished.'
+              : 'No failures found in the summary.',
             job,
             serverUrl,
             project,
@@ -3117,8 +3131,9 @@
       // <details> would snap back to its automatic state each time.
       const manualJobOpenState = new Map();
 
-      // anchorId -> the count ("skipped" or "knownIntermittent") whose list of
-      // tests is open in that job, kept across those rebuilds the same way.
+      // anchorId -> the count ("skipped", "knownIntermittent" or
+      // "notFinished") whose list of tests is open in that job, kept across
+      // those rebuilds the same way.
       const openOutcomeState = new Map();
 
       // The fragment the page was opened with, or one pasted while a run is in
